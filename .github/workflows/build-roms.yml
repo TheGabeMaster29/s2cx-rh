@@ -55,3 +55,9 @@ jobs:
       - name: Confirm ROM was produced
         working-directory: ${{ runner.temp }}/s2cx
         run: test -s s2built.bin
+
+      - name: Upload Sonic 2 Community's Cut ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: s2built-rom
+          path: ${{ runner.temp }}/s2cx/s2built.bin
