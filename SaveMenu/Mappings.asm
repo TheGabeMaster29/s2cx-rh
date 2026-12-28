@@ -190,9 +190,9 @@ Map_SaveMenu_Portrait:	dc.w 6
 	dc.b $A8, $06, $63, $5B, $00, $18
 ; Knuckles & Tails: Knuckles (frame 7) in front of the Tails pieces from Sonic & Tails (frame 4).
 Map_SaveMenu_KnucklesTails:	dc.w 7
-	dc.b $D8, $0E, $28, $90, $FF, $ED
-	dc.b $F0, $08, $28, $9C, $FF, $ED
-	dc.b $F8, $0C, $28, $9F, $FF, $ED
+	dc.b $D8, $0E, $20, $90, $FF, $E5
+	dc.b $F0, $08, $20, $9C, $FF, $ED
+	dc.b $F8, $0C, $20, $9F, $FF, $E5
 	dc.b $D6, $00, $28, $7E, $00, $00
 	dc.b $DE, $0D, $28, $7F, $FF, $F8
 	dc.b $EE, $0D, $28, $87, $00, $00
