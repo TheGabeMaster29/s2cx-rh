@@ -120,7 +120,7 @@ OptionsScreen_GetValTextPtr_Index:	offsetTable
 	offsetTableEntry.w	OptionsScreen_GetValTextPtr_MenuItemValue ; 4 (MenuItemValue)
 	offsetTableEntry.w	OptionsScreen_GetValTextPtr_Null ; 6 (MenuItemSub)
 	offsetTableEntry.w	OptionsScreen_GetValTextPtr_MenuItemSound ; 8 (MenuItemSound)
-	offsetTableEntry.w	OptionsScreen_GetValTextPtr_MenuItemValue ; 10 (MenuItemValuePlayer)
+	offsetTableEntry.w	OptionsScreen_GetValTextPtr_MenuItemValuePlayer ; 10 (MenuItemValuePlayer)
 	offsetTableEntry.w	OptionsScreen_GetValTextPtr_MenuItemValue ; 12 (MenuItemValue2P)
 	offsetTableEntry.w	OptionsScreen_GetValTextPtr_Null ; 14 (MenuItemBack)
 	offsetTableEntry.w	OptionsScreen_GetValTextPtr_Null ; 16 (MenuItemCredits)
@@ -137,6 +137,13 @@ OptionsScreen_GetValTextPtr_MenuItemSound:
 	bsr.w	OptionScreen_HexDumpSoundTest
 	move.l	#Txt_NoDraw,a1
 	rts
+
+OptionsScreen_GetValTextPtr_MenuItemValuePlayer:
+	move.l	#Txt_SonicAndTails,a1
+	cmpi.b	#VSPlayers_KnucklesAndTails,(Player_option).w
+	bne.s	+
+	move.l	#Txt_KnuxAndTails,a1
++	rts
 
 OptionsScreen_GetValTextPtr_MenuItemValue:
 	move.l	(a0),a1	 ; (a0)/a1 = otherdataptr
@@ -211,23 +218,25 @@ OptionsScreen_Input_MenuItemValuePlayer:
 	move.b	(Ctrl_1_Press).w,d0
 	or.b	(Ctrl_2_Press).w,d0
 	btst	#button_start,d0
-	beq.s	OptionsScreen_Input_MenuItemValue
-	; Start a single player game
-	move.w	#0,(Two_player_mode).w
-	move.w	#0,(Two_player_mode_copy).w
+	beq.s	OptionsScreen_ToggleVSPlayers
 
 	move.b	#1,(Level_select_flag).w	; REMOVE THIS
 	tst.b	(Level_select_flag).w	; has level select cheat been entered?
-	beq.s	+			; if not, branch
+	beq.s	OptionsScreen_Input_MenuItemValue2P	; if not, branch
 	btst	#button_A,(Ctrl_1_Held).w ; is A held down?
-	beq.s	+	 		; if not, branch
+	beq.s	OptionsScreen_Input_MenuItemValue2P	; if not, branch
+	move.w	#0,(Two_player_mode).w
+	move.w	#0,(Two_player_mode_copy).w
 	move.b	#GameModeID_LevelSelect,(Game_Mode).w ; => LevelSelectMen
 	rts
-+
-	move.w	#0,(Current_ZoneAndAct).w	; emerald_hill_zone_act_1
-	move.w	#0,(Apparent_ZoneAndAct).w
-	move.b	#GameModeID_Level,(Game_Mode).w ; => Level (Zone play mode)
-	rts
+
+OptionsScreen_ToggleVSPlayers:
+	andi.b	#button_left_mask|button_right_mask,d0
+	beq.s	+
+	sfx	sfx_Beep
+	eori.b	#VSPlayers_KnucklesAndTails,(Player_option).w
+	jsr	SaveSRAM
++	rts
 
 OptionsScreen_Input_MenuItemValue2P:
 	move.b	(Ctrl_1_Press).w,d0

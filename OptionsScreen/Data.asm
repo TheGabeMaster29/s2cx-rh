@@ -12,14 +12,8 @@
 Txt_NoDraw:			    menutxt	"                 "	; byte_97CA:
 Txt_Empty:			    menutxt	"                   "	; byte_97CA:
 Txt_Unknown:            menutxt	"            UNKNOWN"	; byte_97CA:
-Txt_PlayerSelect:	    menutxt	"* PLAYER SELECT *  "	; byte_97CA:
-Txt_SonicAndMiles:	    menutxt	"    SONIC AND MILES"	; byte_97DC:
+Txt_PlayerSelect:	    menutxt	"*  VS PLAYERS   *  "	; byte_97CA:
 Txt_SonicAndTails:	    menutxt	"    SONIC AND TAILS"	; byte_97EC:
-Txt_SonicAlone:		    menutxt	"        SONIC ALONE"	; byte_97FC:
-Txt_MilesAlone:		    menutxt	"        MILES ALONE"	; byte_980C:
-Txt_TailsAlone:		    menutxt	"        TAILS ALONE"	; byte_981C:
-Txt_KnuxAlone:		    menutxt	"     KNUCKLES ALONE"	; byte_981C:
-Txt_KnuxAndMiles:	    menutxt	" KNUCKLES AND MILES"	; byte_981C:
 Txt_KnuxAndTails:	    menutxt	" KNUCKLES AND TAILS"	; byte_981C:
 
 Txt_SonicOptions:	    menutxt	"SONIC OPTIONS      "
@@ -137,20 +131,6 @@ menuitemdatavalue macro maxval,address,txtlist
 
 ; ===========================================================================
 
-TxtList_CharacterJ:
-	dc.l Txt_SonicAndMiles
-	dc.l Txt_SonicAlone
-	dc.l Txt_MilesAlone
-	dc.l Txt_KnuxAlone
-	dc.l Txt_KnuxAndMiles
-
-TxtList_CharacterUE:
-	dc.l Txt_SonicAndTails
-	dc.l Txt_SonicAlone
-	dc.l Txt_TailsAlone
-	dc.l Txt_KnuxAlone
-	dc.l Txt_KnuxAndTails
-
 TxtList_PhysicsStyle:
 	dc.l Txt_S2
 	dc.l Txt_S1
@@ -242,7 +222,7 @@ OptionsMenu_Main:
 	menuitemdata MenuItemSub,			Txt_StyleOptions,       OptionsMenu_Style
 	menuitemdata MenuItemCredits,		Txt_Credits,			0
 
-OptionsMenu_Val_Player: 	        menuitemdatavalue	4,          Player_option,	        TxtList_CharacterUE
+OptionsMenu_Val_Player: 	        menuitemdatavalue	0,          Player_option,	        0
 OptionsMenu_Val_2P:			        menuitemdatavalue	1,          Option_2PItems,         TxtList_2PItems
 OptionsMenu_Val_Sound:		        menuitemdatavalue	SFXlast, 	Sound_test_sound_byte,  0
 
