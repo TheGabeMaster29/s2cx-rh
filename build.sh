@@ -68,15 +68,8 @@ fi
 
 [[ -f s2.p ]] && bin/s2p2bin $s2p2bin_args s2.p s2built.bin s2.h
 [[ -f s2built.bin ]] && bin/fixpointer s2.h s2built.bin   off_3A294 MapRUnc_Sonic \$2D 0 4   word_728C_user Obj_EndingController_MapUnc_7240 2 2 1
-# The unpadded image ends at $200D61. BlastEm stays on a black screen with
-# that header end, and boots once the ROM is extended so the header end is
-# $20FFFF.
-if [[ -f s2built.bin ]]; then
-	rom_size=$(stat -c%s s2built.bin)
-	if (( rom_size < 0x210000 )); then
-		dd if=/dev/zero bs=1 count=$((0x210000 - rom_size)) status=none | tr '\0' '\377' >> s2built.bin
-	fi
-fi
+# s2.asm pads the ROM to 2 MB. SRAM is mapped at $200000, so the image
+# must not grow past that.
 [[ -f s2built.bin ]] && bin/fixheader s2built.bin
 
 if [[ -f s2.log ]]; then

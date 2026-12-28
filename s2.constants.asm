@@ -3,6 +3,11 @@
 
 SRAM = $200001
 SRAM_Write = $A130F1
+SRAM_End = $2003FF		; 512 bytes of odd-byte SRAM
+; Campaign save blocks sit after the Options data. Each byte of data uses
+; two addresses because only the odd bytes are wired.
+SRAM_SaveData = $200041
+SRAM_SaveData_Backup = $2000F1
 
 ; ---------------------------------------------------------------------------
 ; size variables - you'll get an informational error if you need to change these...
@@ -11,18 +16,20 @@ Size_of_Snd_driver_guess =	$80E	; approximate post-compressed size of the Z80 so
 Debug_Lagometer =	0		; set to 1 to enable on-screen lagometer. Seems to have an odd habit of breaking Special Stages....
 
 	phase 0
-save_player_mode		ds.b	1
-save_player_reserved	ds.b	1
-save_current_zone		ds.b	1	; FF = Game finished, open level select
+save_status			ds.b	1	; $80 = empty, 0 = in progress, 1 = complete, 2 = complete with all emeralds
+save_player_mode		ds.b	1	; character chosen on the save menu (0-4)
+save_current_zone		ds.b	1
 save_current_act		ds.b	1
-save_lives				ds.b	1
-save_score				ds.l	1
-save_rings				ds.w	1	; unused for now
-save_time				ds.b	4	; unused for now
-save_emeralds			ds.b	1	; bitfield
-save_emeralds_other		ds.b	1	; bitfield (owo)
-save_options			ds.b	64
+save_emeralds			ds.b	1	; bitfield, bit 0 = first Chaos Emerald
+save_special_stage		ds.b	1
+save_reserved			ds.b	2
+save_lives			ds.b	1
+save_continues			ds.b	1
 save_size = *
+save_slot_count = 8
+save_marker_offset = save_size*save_slot_count
+save_block_size = save_marker_offset+4	; slots, marker word, checksum word
+save_marker = $5332			; "S2"
 
 ; ---------------------------------------------------------------------------
 ; Object Status Table offsets (for everything between Object_RAM and Primary_Collision)
@@ -442,7 +449,7 @@ VintID_PCM =		tblid(Vint_PCM_ptr) ; 14
 VintID_Menu =		tblid(Vint_Menu_ptr) ; 16
 VintID_Ending =		tblid(Vint_Ending_ptr) ; 18
 VintID_CtrlDMA =	tblid(Vint_CtrlDMA_ptr) ; 1A
-;VintID_SaveScreen =	tblid(VInt_SaveScreen_ptr) ; 1A
+VintID_SaveMenu =	tblid(Vint_SaveMenu_ptr) ; 1C
 
 ; Game modes
 offset :=	GameModesArray
@@ -460,6 +467,7 @@ GameModeID_2PLevelSelect =	tblid(GameMode_2PLevelSelect) ; 1C
 GameModeID_EndingSequence =	tblid(GameMode_EndingSequence) ; 20
 GameModeID_OptionsMenu =	tblid(GameMode_OptionsMenu) ; 24
 GameModeID_LevelSelect =	tblid(GameMode_LevelSelect) ; 28
+GameModeID_SaveMenu =		tblid(GameMode_SaveMenu) ; 2C
 GameModeFlag_TitleCard =	7 ; flag bit
 GameModeID_TitleCard =		1<<GameModeFlag_TitleCard ; flag mask
 
@@ -1479,14 +1487,12 @@ Option_Emulator_Scaling:	ds.b 1	; 0 = normal, 1 = int scaling
 
 Options_RAM_End:
 
-Save_pointer:				ds.l	1
-Saved_data:					ds.b	$54
-SRAM_mask_interrupts_flag:	ds.w	1
-
-SaveScreen_Unk1:			ds.w 1
-SaveScreen_Unk2:			ds.w 1
-SaveScreen_Unk3:			ds.l 1 ; Some function pointer ran in Vint???
-SaveScreen_Unk4:			ds.b 1 ; FFFFFE05: Bitfield of some sort?
+Save_pointer:				ds.l	1	; active save slot in Saved_data, or 0 when not saving
+Saved_data:					ds.b	save_block_size
+Campaign_Character_Active:	ds.b 1	; set while a 1-player game started from the save menu is running
+Campaign_Character:		ds.b 1	; character chosen on the save menu, independent of Player_option
+SaveMenu_Entry:			ds.b 1	; 0 = No Save, 1-8 = files, 9 = Delete
+SaveMenu_NoSaveChar:		ds.b 1
 
 RAM_End
 
@@ -2242,8 +2248,11 @@ ArtTile_Art_HUD_Text_2P               = ArtTile_ArtNem_HUD
 ArtTile_Art_HUD_Numbers_2P            = ArtTile_HUD_Score_E
 
 ; Save screen.
-ArtTile_ArtKos_Save_Misc              = $029F
-ArtTile_ArtKos_Save_Extra             = $0454
+ArtTile_Save_BG                       = $0001
+ArtTile_Save_Misc                     = $029F
+ArtTile_Save_Extra                    = $0454
+ArtTile_Save_Text                     = $0562
+ArtTile_Save_Icon                     = ArtTile_Save_Misc+$31B
 
 ; ---------------------------------------------------------------------------
 ; Unused objects, objects with mappings never loaded, objects with
