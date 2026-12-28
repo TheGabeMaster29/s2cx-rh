@@ -4,6 +4,7 @@
 SRAM = $200001
 SRAM_Write = $A130F1
 SRAM_End = $2003FF		; 512 bytes of odd-byte SRAM
+SRAM_Options_Marker = 'S2CX'	; Earlier builds used 'SRAM' with a different layout
 ; Campaign save blocks sit after the Options data. Each byte of data uses
 ; two addresses because only the odd bytes are wired.
 SRAM_SaveData = $200041

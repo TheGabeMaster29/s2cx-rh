@@ -383,13 +383,18 @@ InitSRAM:
 	move.b  #1,(SRAM_Write).l    ; Enable SRAM writing
 	lea (SRAM).l,a0      ; Load SRAM memory into a0 (Change the last digit to 0 if you're using even SRAM)
 	movep.l (a0),d0        ; Get the existing string at the start of SRAM
-	move.l  #"SRAM",d1        ; Write the string "SRAM" to d1
+	move.l  #SRAM_Options_Marker,d1	; Marker for the odd-byte Options layout
 	cmp.l   d0,d1            ; Was it already in SRAM?
 	beq.s   LoadSRAM           ; If so, skip
-	movep.l d1,(a0)        ; Write string "SRAM"
+	movep.l d1,(a0)        ; Write the marker
+
+	; Reset every option to its default of 0. This also discards Options
+	; saved by earlier builds, which used the "SRAM" marker.
+	lea	(Options_RAM_Start).w,a6
+	moveq	#Options_RAM_End-Options_RAM_Start-1,d0
+-	clr.b	(a6)+
+	dbf	d0,-
 	jsr		SaveSRAM
-	
-	; Init defaults here... although ideally they should be all 0
 
 	move.b  #0,(SRAM_Write).l    ; Disable SRAM writing
 	bra.s	InitSaveData
@@ -84634,6 +84639,8 @@ DualPCM_sz:
 	include	"SaveMenu/SaveMenu.asm"
 	even
 	include	"ErrorDebugger/ErrorHandler.asm"
+; build.bat writes the ConvSym symbol data here, inside the padding below.
+ErrorHandler_End:
 	if (MOMPASS>1)&&(*>$200000)
 		fatal "ROM data ends at $\{*}, past the 2 MB limit for SRAM at $200000."
 	endif
@@ -84651,6 +84658,7 @@ DualPCM_sz:
 	endif
 	; share these symbols externally (WARNING: don't rename, move or remove these labels!)
 	shared word_728C_user,Obj_EndingController_MapUnc_7240,off_3A294,MapRUnc_Sonic
+	shared ErrorHandler_End
 	; these are used for emulator hacks
 	shared mQueue,mFlags,Current_Zone,Current_Act,dPlaySnd,Game_Mode
 	shared SSTrack_anim,SS_Cur_Speed_Factor,Option_Emulator_Scaling
