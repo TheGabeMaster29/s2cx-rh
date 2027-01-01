@@ -168,8 +168,8 @@ ROMEndLoc:
 	dc.l (RAM_End-1)&$FFFFFF		; End address of RAM
 SRAMSupport:
 	dc.b $52, $41, $A0+(BackupSRAM<<6)+(AddressSRAM<<3), $20
-	dc.l $20202020		; Backup RAM start address
-	dc.l $20202020		; Backup RAM end address
+	dc.l SRAM		; Backup RAM start address
+	dc.l SRAM_End		; Backup RAM end address
 	dc.b "            "	; Modem support
 	dc.b "                                        "	; Notes (unused, anything can be put in this space, but it has to be 52 bytes.)
 	dc.b "JUE             " ; Country code (region)
@@ -383,16 +383,21 @@ InitSRAM:
 	move.b  #1,(SRAM_Write).l    ; Enable SRAM writing
 	lea (SRAM).l,a0      ; Load SRAM memory into a0 (Change the last digit to 0 if you're using even SRAM)
 	movep.l (a0),d0        ; Get the existing string at the start of SRAM
-	move.l  #"SRAM",d1        ; Write the string "SRAM" to d1
+	move.l  #SRAM_Options_Marker,d1	; Marker for the odd-byte Options layout
 	cmp.l   d0,d1            ; Was it already in SRAM?
 	beq.s   LoadSRAM           ; If so, skip
-	movep.l d1,(a0)        ; Write string "SRAM"
+	movep.l d1,(a0)        ; Write the marker
+
+	; Reset every option to its default of 0. This also discards Options
+	; saved by earlier builds, which used the "SRAM" marker.
+	lea	(Options_RAM_Start).w,a6
+	moveq	#Options_RAM_End-Options_RAM_Start-1,d0
+-	clr.b	(a6)+
+	dbf	d0,-
 	jsr		SaveSRAM
-	
-	; Init defaults here... although ideally they should be all 0
 
 	move.b  #0,(SRAM_Write).l    ; Disable SRAM writing
-	bra.w	GameInit_Cont
+	bra.s	InitSaveData
 
 LoadSRAM:
 	move.b  #1,(SRAM_Write).l    ; Enable SRAM writing
@@ -403,11 +408,14 @@ LoadSRAM:
 LoadSRAM_Loop:
 	cmpi.l	#Options_RAM_End,a6
 	beq.s	LoadSRAM_End
-	move.b	(a5)+,(a6)+
+	move.b	(a5),(a6)+
+	addq.w	#2,a5			; SRAM only uses odd addresses
 	bra.s	LoadSRAM_Loop
 
 LoadSRAM_End:
 	move.b  #0,(SRAM_Write).l    ; Disable SRAM writing
+InitSaveData:
+	jsr	(LoadSaveData).l
 	bra.w	GameInit_Cont	; Branch to game program.
 
 SaveSRAM:
@@ -419,7 +427,8 @@ SaveSRAM:
 SaveSRAM_Loop:
 	cmpi.l	#Options_RAM_End,a6
 	beq.s	SaveSRAM_End
-	move.b	(a6)+,(a5)+
+	move.b	(a6)+,(a5)
+	addq.w	#2,a5			; SRAM only uses odd addresses
 	bra.s	SaveSRAM_Loop
 
 SaveSRAM_End:
@@ -456,6 +465,7 @@ GameMode_2PLevelSelect:	bra.w	LevelSelectMenu2P	; 2P level select mode
 GameMode_EndingSequence:bra.w	JmpTo_EndingSequence	; End sequence mode
 GameMode_OptionsMenu:	bra.w	OptionsMenu		; Options mode
 GameMode_LevelSelect:	bra.w	LevelSelectMenu		; Level select mode
+GameMode_SaveMenu:	bra.w	JmpTo_SaveMenu		; Save menu mode
 ; ===========================================================================
 ;    if skipChecksumCheck=0	; checksum error code
 ; loc_3CE:
@@ -493,6 +503,9 @@ OptionsMenu: ;;
 ; loc_402:
 LevelSelectMenu: ;;
 	jmp	(MenuScreen).l
+; ===========================================================================
+JmpTo_SaveMenu:
+	jmp	(SaveMenu).l
 ; ===========================================================================
 
 ; >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
@@ -546,7 +559,7 @@ Vint_PCM_ptr:		offsetTableEntry.w Vint_PCM			; $14
 Vint_Menu_ptr:		offsetTableEntry.w Vint_Menu		; $16
 Vint_Ending_ptr:	offsetTableEntry.w Vint_Ending		; $18
 Vint_CtrlDMA_ptr:	offsetTableEntry.w Vint_CtrlDMA		; $1A
-;VInt_SaveScreen_ptr:	offsetTableEntry.w VInt_SaveScreen		; $1A
+Vint_SaveMenu_ptr:	offsetTableEntry.w Vint_SaveMenu	; $1C
 ; ===========================================================================
 ;VintSub0
 Vint_Lag:
@@ -1014,13 +1027,9 @@ Vint_Menu:
 +
 	rts
 
-VInt_SaveScreen:
-		bsr.s	Do_ControllerPal
-		movea.l	(SaveScreen_Unk3).w,a0
-		jsr	(a0)
-		bsr.w	Process_Nem_Queue_2
-		rts
-		;jmp	(Set_Kos_Bookmark).l
+Vint_SaveMenu:
+	bsr.w	Vint_Menu
+	jmp	(SaveMenu_VInt).l
 
 ; ||||||||||||||| S U B R O U T I N E |||||||||||||||||||||||||||||||||||||||
 
@@ -3592,6 +3601,7 @@ Angle_Data:	BINCLUDE	"misc/angles.bin"
 
 ; loc_37B8:
 SegaScreen:
+	jsr	(EndSaveSession).l
 	command	Mus_Stop 			; stop music
 	sfx	Mus_Reset
 	bsr.w	ClearPLC
@@ -3837,6 +3847,7 @@ JmpTo_RunObjects ; JmpTo
 ; ===========================================================================
 ; loc_3998:
 TitleScreen:
+	jsr	(EndSaveSession).l
 	command	Mus_Stop
 	sfx	Mus_Reset
 	bsr.w	ClearPLC
@@ -4042,6 +4053,7 @@ TitleScreen_Loop:
 	move.w	d0,(Got_Emerald).w
 	move.l	d0,(Got_Emeralds_array).w
 	move.l	d0,(Got_Emeralds_array+4).w
+	move.b	#GameModeID_SaveMenu,(Game_Mode).w ; => SaveMenu
 	rts
 ; ===========================================================================
 ; loc_3CF6:
@@ -4860,6 +4872,9 @@ Level_SetPlayerMode:
 	tst.w	(Two_player_mode).w	; 2P mode?
 	bne.s	+			; if yes, branch
 	move.b	(Player_option).w,(Player_mode).w ; use the option chosen in the Options screen
+	tst.b	(Campaign_Character_Active).w
+	beq.s	Level_SetPlayerDetails
+	move.b	(Campaign_Character).w,(Player_mode).w ; use the character chosen on the save menu
 	bra.s   Level_SetPlayerDetails
 ; ---------------------------------------------------------------------------
 +	
@@ -6482,6 +6497,7 @@ SpecialStage:
 	bsr.w	Pal_FadeToWhite
 	tst.w	(Two_player_mode_copy).w
 	bne.s	loc_540C
+	jsr	(SaveGame).l
 	move.b	#GameModeID_Level,(Game_Mode).w ; => Level (Zone play mode)
 	rts
 ; ===========================================================================
@@ -9984,6 +10000,7 @@ ContinueScreen:
 	bhs.s	-
 	tst.w	(Demo_Time_left).w
 	bne.w	-
+	jsr	(SaveGame_GameOver).l
 	move.b	#GameModeID_SegaScreen,(Game_Mode).w ; => SegaScreen
 	rts
 ; ---------------------------------------------------------------------------
@@ -10003,6 +10020,7 @@ ContinueScreen:
 	move.l	#5000,(Next_Extra_life_score).w
 	move.l	#5000,(Next_Extra_life_score_2P).w
 	subq.b	#1,(Continue_count).w
+	jsr	(SaveGame).l
 	rts
 
 ; ||||||||||||||| S U B R O U T I N E |||||||||||||||||||||||||||||||||||||||
@@ -11327,6 +11345,7 @@ JmpTo_Dynamic_Normal ; JmpTo
 ; ===========================================================================
 ; loc_8BD4:
 MenuScreen:
+	jsr	(EndSaveSession).l
 	bsr.w	Pal_FadeToBlack
 	move	#$2700,sr
 	move.w	(VDP_Reg1_val).w,d0
@@ -12263,6 +12282,7 @@ JmpTo2_Dynamic_Normal ; JmpTo
 ; ===========================================================================
 ; loc_9C7C:
 EndingSequence:
+	jsr	(SaveGame_Complete).l
 	clearRAM Object_RAM,Object_RAM_End
 	clearRAM Misc_Variables,Misc_Variables_End
 	clearRAM Camera_RAM,Camera_RAM_End
@@ -26067,6 +26087,7 @@ Obj_GameOver_Dismiss:
 	bne.s	Obj_GameOver_TimeOver
 	tst.b	(Time_Over_flag_2P).w
 	bne.s	Obj_GameOver_TimeOver
+	jsr	(SaveGame_GameOver).l
 	move.b	#GameModeID_ContinueScreen,(Game_Mode).w ; => ContinueScreen
 	tst.b	(Continue_count).w
 	bne.s	Obj_GameOver_Check2PMode
@@ -26348,6 +26369,7 @@ GetNextLevel:
 Obj_Results_CheckNextLevel:
 	tst.w	d0
 	bpl.s	loc_1429C
+	jsr	(SaveGame_Complete).l
 	move.b	#GameModeID_SegaScreen,(Game_Mode).w ; => SegaScreen
 	rts
 ; ===========================================================================
@@ -26381,11 +26403,13 @@ loc_1429C:
 	clr.b	(Last_star_pole_hit).w
 	clr.b	(Last_star_pole_hit_2P).w
 	move.b	#1,(Level_Inactive_flag).w
+	jsr	(SaveGame).l
 	rts
 
 StartActTransition:
 	jsr		GetNextLevel
 	move.w	d0,(Apparent_ZoneAndAct).w
+	jsr	(SaveGame_Transition).l
 
 	clr.b	(Last_star_pole_hit).w
 	clr.b	(Last_star_pole_hit_2P).w
@@ -71181,6 +71205,7 @@ Obj_Tornado_SCZ_Finished:
 	bsr.w	Obj_Tornado_Deactivate_level
 	move.w	#wing_fortress_zone_act_1,(Current_ZoneAndAct).w
 	move.w	#wing_fortress_zone_act_1,(Apparent_ZoneAndAct).w
+	jsr	(SaveGame).l
 	bra.s	Obj_Tornado_animate
 ; ===========================================================================
 ; loc_3A89A:
@@ -71511,6 +71536,7 @@ byte_3AC2A:
 Obj_Tornado_Start_DEZ:
 	move.w	#death_egg_zone_act_1,(Current_ZoneAndAct).w
 	move.w	#death_egg_zone_act_1,(Apparent_ZoneAndAct).w
+	jsr	(SaveGame).l
 ; loc_3AC46:
 Obj_Tornado_Deactivate_level:
 	move.b	#1,(Level_Inactive_flag).w
@@ -84608,8 +84634,23 @@ DualPCM_sz:
 	!org (DualPCM+Size_of_Snd_driver_guess)	; don't worry; I know what I'm doing
 
 ; --------------------------------------------------------------------
+; Save menu. Kept below 2 MB so the SRAM window at $200000 stays free.
+	even
+	include	"SaveMenu/SaveMenu.asm"
+	even
+	include	"ErrorDebugger/ErrorHandler.asm"
+; build.bat writes the ConvSym symbol data here, inside the padding below.
+ErrorHandler_End:
+	if (MOMPASS>1)&&(*>$200000)
+		fatal "ROM data ends at $\{*}, past the 2 MB limit for SRAM at $200000."
+	endif
+
+; --------------------------------------------------------------------
 	if padToPowerOfTwo && (*)&(*-1)
 		cnop	-1,2<<lastbit(*-1)
+		; asw pads a lone dc.b at an odd address out to an even size.
+		; asl leaves that byte alone, so turn padding off for the last byte.
+		padding off
 		dc.b	0
 	else
 		even
@@ -84620,12 +84661,12 @@ DualPCM_sz:
 	endif
 	; share these symbols externally (WARNING: don't rename, move or remove these labels!)
 	shared word_728C_user,Obj_EndingController_MapUnc_7240,off_3A294,MapRUnc_Sonic
+	shared ErrorHandler_End
 	; these are used for emulator hacks
 	shared mQueue,mFlags,Current_Zone,Current_Act,dPlaySnd,Game_Mode
 	shared SSTrack_anim,SS_Cur_Speed_Factor,Option_Emulator_Scaling
 	shared Option_Emulator_MirrorMode,Apparent_Zone,Apparent_Act
 
 ; --------------------------------------------------------------------
-	include	"ErrorDebugger/ErrorHandler.asm"
 EndOfRom:
 	END

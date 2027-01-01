@@ -71,7 +71,17 @@ REM // fix some pointers and things that are impossible to fix from the assemble
 
 REM // done -- pause if we seem to have failed, then exit
 IF NOT EXIST s2built.md pause & exit /b
-"ErrorDebugger/ConvSym.exe" s2.lst s2built.md -input as_lst -a
+
+REM // Write the error handler's symbols right after it, inside the ROM padding
+set convsym_org=
+for /f "tokens=3" %%i in ('findstr /b /c:"#define ErrorHandler_End " s2.h') do set convsym_org=%%i
+IF "%convsym_org%"=="" goto LABLERROR6
+"ErrorDebugger/ConvSym.exe" s2.lst s2built.md -input as_lst -org %convsym_org%
+IF NOT "%ERRORLEVEL%"=="0" goto LABLERROR6
+
+REM // SRAM is mapped at $200000, so the ROM must stay within 2 MB
+for %%f in (s2built.md) do set rom_size=%%~zf
+IF %rom_size% GTR 2097152 goto LABLERROR7
 
 REM // fix the rom header (checksum)
 "win32/fixheader" s2built.md
@@ -85,7 +95,6 @@ IF EXIST s2.log goto LABLERROR4
 
 REM // done -- pause if we seem to have failed, then exit
 IF NOT EXIST s2built.md pause & exit /b
-"ErrorDebugger/ConvSym.exe" s2.lst s2built.md -input as_lst -a
 del AMPS\.Data
 exit /b
 
@@ -121,6 +130,16 @@ echo.
 pause
 
 exit /b
+
+:LABLERROR6
+echo Failed to write the error handler's ConvSym symbols.
+pause
+exit /b 1
+
+:LABLERROR7
+echo The ROM and its ConvSym symbols are %rom_size% bytes, past the 2 MB limit.
+pause
+exit /b 1
 
 :LABLERROR5
 REM // display a noticeable message
