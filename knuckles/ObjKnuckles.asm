@@ -27,7 +27,10 @@ Obj_Knuckles_Init:					  ; ...
 	move.b	#$13,y_radius(a0) ; this sets Sonic's collision height (2*pixels)
 	move.b	#9,x_radius(a0)
 	move.l	#Mapunc_Knuckles,mappings(a0)
-	move.w	#prio(2),priority(a0)
+	tst.w	(Two_player_mode).w
+	beq.s	+
+	move.l	#Mapunc_Knuckles2P,mappings(a0)
++	move.w	#prio(2),priority(a0)
 	move.b	#$18,width_pixels(a0)
 	move.b	#4,render_flags(a0)
 	lea		(Sonic_top_speed).w,a2	; Load Sonic_top_speed into a2
@@ -865,6 +868,9 @@ return_316538:					  ; ...
 ; ---------------------------------------------------------------------------
 
 Knuckles_CheckGlide:				  ; ...
+	; Disable all moves in 2P
+	tst.w	(Two_player_mode).w
+	bne.w	return_3165D2
 	;tst.w	(Demo_mode_flag).w		  ; Don't glide on demos
 	;bne.w	return_3165D2
 	tst.b	glidemode(a0)
@@ -1660,6 +1666,8 @@ LoadKnucklesDynPLC_Part2:			  ; ...
     cmp.b	(Sonic_LastLoadedDPLC).w,d0
     beq.w	return_31753E
     move.b	d0,(Sonic_LastLoadedDPLC).w
+    tst.w	(Two_player_mode).w
+    bne.s	LoadKnucklesDynPLC_2P
     lea	(MapRUnc_Knuckles).l,a2	  ; SK_PLC_Knuckles
     add.w	d0,d0
     add.w	(a2,d0.w),a2
@@ -1685,6 +1693,42 @@ KPLC_ReadEntry:
 	dbf	d5,KPLC_ReadEntry	; repeat for number of entries
 return_31753E:					  ; ...
 		rts
+
+; 2P frames are stored whole, one after another, in ArtUnc_Knuckles2P.
+LoadKnucklesDynPLC_2P:
+	lea	(MapRUnc_Knuckles2P).l,a2
+	lsl.w	#2,d0
+	adda.w	d0,a2
+	moveq	#0,d1
+	move.w	(a2)+,d1
+	lsl.l	#5,d1
+	addi.l	#ArtUnc_Knuckles2P,d1
+	moveq	#0,d3
+	move.w	(a2),d3
+	beq.s	return_31753E
+	lsl.w	#4,d3			; tiles to words
+	move.w	#tiles_to_bytes(ArtTile_ArtUnc_Sonic),d2
+	; Split a transfer that would cross a 128 KB boundary.
+	move.l	d1,d4
+	andi.l	#$1FFFF,d4
+	neg.l	d4
+	addi.l	#$20000,d4
+	lsr.l	#1,d4			; words left in this 128 KB block
+	cmp.l	d4,d3
+	bls.s	.last
+	sub.w	d4,d3
+	move.w	d3,d5
+	move.w	d4,d3
+	move.l	d1,-(sp)
+	jsr	(QueueDMATransfer).l
+	move.l	(sp)+,d1
+	add.w	d4,d4
+	add.l	d4,d1
+	move.w	#tiles_to_bytes(ArtTile_ArtUnc_Sonic),d2
+	add.w	d4,d2
+	move.w	d5,d3
+.last:
+	jmp	(QueueDMATransfer).l
 ; END OF FUNCTION CHUNK	FOR sub_333D66
 ; ---------------------------------------------------------------------------
 ; =============== S U B	R O U T	I N E =======================================

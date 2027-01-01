@@ -31,6 +31,7 @@ save_slot_count = 8
 save_marker_offset = save_size*save_slot_count
 save_block_size = save_marker_offset+4	; slots, marker word, checksum word
 save_marker = $5332			; "S2"
+VSPlayers_KnucklesAndTails = 4
 
 ; ---------------------------------------------------------------------------
 ; Object Status Table offsets (for everything between Object_RAM and Primary_Collision)
@@ -1392,8 +1393,8 @@ SlotMachine_Slot3Rout:		ds.b 1 ; unused?
 
 Player_MainChar:		ds.b 1
 Player_PartnerChar:		ds.b 1
-Player_mode:			ds.b 1		; 0 = Sonic and Tails, 1 = Sonic, 2 = Tails
-						ds.b 1 ; align
+Player_mode:			ds.b 1		; 0 = Sonic and Tails, 1 = Sonic, 2 = Tails, 3 = Knuckles, 4 = Knuckles and Tails
+LevelSelect_Character:		ds.b 1		; character chosen with C on the level select
 
 HomingAttack_Object:	ds.l 1
 
@@ -1454,7 +1455,7 @@ Water_Ripple_Counter:	ds.w 1
 
 Options_RAM_Start:
 
-Player_option:			ds.b 1		; 0 = Sonic and Tails, 1 = Sonic, 2 = Tails
+Player_option:			ds.b 1		; VS PLAYERS: 0 = Sonic and Tails, 4 = Knuckles and Tails
 Option_PhysicsStyle:			ds.b 1 ; 0 = S2, 1 = S1, 2 = S3K, 3 = SM, 4 = Joey, 5 = Hitaxas
 
 Option_Shields:			ds.b 1 ; see OptionsScreen/Data.asm, i probably got way too granular with these choices lmao

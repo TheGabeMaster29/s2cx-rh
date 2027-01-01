@@ -414,6 +414,13 @@ LoadSRAM_Loop:
 
 LoadSRAM_End:
 	move.b  #0,(SRAM_Write).l    ; Disable SRAM writing
+	; Earlier builds stored five characters here. Only the two VS pairs remain.
+	tst.b	(Player_option).w
+	beq.s	InitSaveData
+	cmpi.b	#VSPlayers_KnucklesAndTails,(Player_option).w
+	beq.s	InitSaveData
+	clr.b	(Player_option).w
+	bsr.s	SaveSRAM
 InitSaveData:
 	jsr	(LoadSaveData).l
 	bra.w	GameInit_Cont	; Branch to game program.
@@ -603,6 +610,16 @@ loc_54A:
 
 Vint0_noWater:
 	move.w	(VDP_control_port).l,d0
+	; A lag frame skips Vint_TitleCard, which normally restores CRAM after
+	; the H-Int palette swap used by the Knuckles vs Tails title card.
+	btst	#GameModeFlag_TitleCard,(Game_Mode).w
+	beq.s	.noTitleCardPal
+	tst.w	(Two_player_mode).w
+	beq.s	.noTitleCardPal
+	cmpi.b	#3,(Player_MainChar).w
+	bne.s	.noTitleCardPal
+	dma68kToVDP Normal_palette,$0000,palette_line_size*4,CRAM
+.noTitleCardPal:
 	move.l	#vdpComm($0000,VSRAM,WRITE),(VDP_control_port).l
 	move.l	(Vscroll_Factor).w,(VDP_data_port).l
 	btst	#6,(Graphics_Flags).w
@@ -1075,6 +1092,20 @@ H_Int:
 	move.l	#vdpComm($0000,VSRAM,WRITE),(VDP_control_port).l
 	move.l	(Vscroll_Factor_P2_HInt).w,(VDP_data_port).l
 	dma68kToVDP Sprite_Table_2,VRAM_Sprite_Attribute_Table,VRAM_Sprite_Attribute_Table_Size,VRAM
+	; Knuckles vs Tails: player 2's half of the title card uses the regular palette line
+	btst	#GameModeFlag_TitleCard,(Game_Mode).w
+	; asw drops a forward .local label when a '-' label sits between the
+	; branch and the definition. asl keeps that reference.
+	beq.s	HInt_NoTitleCardPal
+	cmpi.b	#3,(Player_MainChar).w
+	bne.s	HInt_NoTitleCardPal
+	move.w	#$8F02,(VDP_control_port).l
+	move.l	#vdpComm(0,CRAM,WRITE),(VDP_control_port).l
+	lea	(Pal_BGND).l,a5
+	move.w	#palette_line_size/4-1,d0
+-	move.l	(a5)+,(VDP_data_port).l
+	dbf	d0,-
+HInt_NoTitleCardPal:
 
 -	move.w	(VDP_control_port).l,d0
 	andi.w	#4,d0
@@ -4859,8 +4890,8 @@ Level_MainLoop:
 	rts
 
 ; ---------------------------------------------------------------------------
-; Subroutine to set the player mode, which is forced to Sonic and Tails in
-; the demo mode and in 2P mode
+; Subroutine to set the player mode. Demos always use Sonic and Tails, and
+; 2P mode uses the VS PLAYERS option.
 ; ---------------------------------------------------------------------------
 
 ; ||||||||||||||| S U B R O U T I N E |||||||||||||||||||||||||||||||||||||||
@@ -4870,15 +4901,22 @@ Level_SetPlayerMode:
 	cmpi.b	#GameModeID_TitleCard|GameModeID_Demo,(Game_Mode).w ; pre-level demo mode?
 	beq.s	+			; if yes, branch
 	tst.w	(Two_player_mode).w	; 2P mode?
-	bne.s	+			; if yes, branch
-	move.b	(Player_option).w,(Player_mode).w ; use the option chosen in the Options screen
+	bne.s	Level_SetVSPlayerMode	; if yes, branch
+	move.b	#0,(Player_mode).w
 	tst.b	(Campaign_Character_Active).w
 	beq.s	Level_SetPlayerDetails
-	move.b	(Campaign_Character).w,(Player_mode).w ; use the character chosen on the save menu
+	move.b	(Campaign_Character).w,(Player_mode).w ; use the character chosen on the save menu or level select
 	bra.s   Level_SetPlayerDetails
 ; ---------------------------------------------------------------------------
 +	
 	move.b	#0,(Player_mode).w	; force Sonic and Tails
+	bra.s	Level_SetPlayerDetails
+
+Level_SetVSPlayerMode:
+	move.b	#0,(Player_mode).w
+	cmpi.b	#VSPlayers_KnucklesAndTails,(Player_option).w
+	bne.s	Level_SetPlayerDetails
+	move.b	#VSPlayers_KnucklesAndTails,(Player_mode).w
 
 Level_SetPlayerDetails:
 	move.b	(Player_mode).w,(Player_MainChar).w
@@ -6230,6 +6268,7 @@ SpecialStage:
 	bsr.w	Pal_FadeToWhite
 	tst.w	(Two_player_mode).w
 	beq.s	+
+	bsr.w	Level_SetVSPlayerMode
 	move.w	#0,(Two_player_mode).w
 	st.b	(SS_2p_Flag).w ; set to -1
 	bra.s	++
@@ -11812,7 +11851,9 @@ LevelSelect_PressStart:
 	move.l	d0,(Score_2P).w
 	move.l	#5000,(Next_Extra_life_score).w
 	move.l	#5000,(Next_Extra_life_score_2P).w
-	move.b	(Player_option).w,(Player_mode).w
+	move.b	(LevelSelect_Character).w,(Player_mode).w
+	move.b	(LevelSelect_Character).w,(Campaign_Character).w
+	st.b	(Campaign_Character_Active).w
 	jsr		Level_SetPlayerDetails
 	rts
 ; ===========================================================================
@@ -11882,6 +11923,8 @@ LevelSelect_StartZone:
 	moveq	#0,d0
 	move.w	d0,(Two_player_mode_copy).w
 	move.w	d0,(Two_player_mode).w
+	move.b	(LevelSelect_Character).w,(Campaign_Character).w
+	st.b	(Campaign_Character_Active).w
 	rts
 
 ; ===========================================================================
@@ -11979,10 +12022,10 @@ LevSelControls_SwitchSide:	; not in soundtest, not up/down pressed
 +;LevSelControls_SwitchPlayerOption:
     btst    #button_C,(Ctrl_1_Press).w    ; is C pressed?
     beq.s    +                ; if not, branch
-    addi.b    #1,(Player_option).w        ; select next character
-    cmpi.b    #4,(Player_option).w        ; did we go over the limit?
+    addi.b    #1,(LevelSelect_Character).w        ; select next character
+    cmpi.b    #4,(LevelSelect_Character).w        ; did we go over the limit?
     bls.s    +                ; if not, branch
-    clr.b    (Player_option).w        ; reset to 0
+    clr.b    (LevelSelect_Character).w        ; reset to 0
 +
 	rts
 ; ===========================================================================
@@ -12097,7 +12140,7 @@ LevelSelect_DrawSoundNumber:
 
 LevelSelect_DrawPlayerOption:
     move.l    #vdpComm(VRAM_Plane_A_Name_Table+planeLocH40(4,24),VRAM,WRITE),(VDP_control_port).l
-    move.b   (Player_option).w,d0
+    move.b   (LevelSelect_Character).w,d0
 	move.b	d0,d2
 	lsr.b	#4,d0
 	bsr.s	+
@@ -27281,6 +27324,7 @@ loc_155A8:
 	moveq	#1,d7	; Once for P1, once for P2 (if in 2p mode)
 
 loc_155AE:
+	bsr.w	TitleCard_FillForHalf
 	move.w	(a0)+,d0
 	beq.s	loc_155C6
 	clr.w	-2(a0)
@@ -27382,6 +27426,7 @@ loc_15670:
 	move.w	#$8F80,VDP_control_port-VDP_data_port(a6)	; VRAM pointer increment: $0080
 
 loc_156A2:
+	bsr.w	TitleCard_FillForHalf_Left
 	move.w	(a0)+,d0
 	beq.s	loc_156CE
 	clr.w	-2(a0)
@@ -27415,6 +27460,7 @@ loc_156CE:
 	moveq	#1,d7	; Once for P1, once for P2 (if in 2p mode)
 
 loc_156F4:
+	bsr.w	TitleCard_FillForHalf
 	move.w	(a0)+,d0
 	beq.s	loc_15714
 	clr.w	-2(a0)
@@ -27473,6 +27519,35 @@ loc_15758:
 loc_1578C:
 	clr.w	(TitleCard_Background+titlecard_vram_dest).w
 	rts
+
+; In Knuckles vs Tails, player 2's half fills with the regular tile pair at
+; ArtTile_ArtNem_TailsDust, and player 1's half with Knuckles' tile.
+; d7 is 1 during player 1's pass.
+; d5 holds the fill width or height in the callers, so only d6 changes.
+TitleCard_FillForHalf:
+	tst.w	(Two_player_mode).w
+	beq.s	.done
+	cmpi.b	#3,(Player_MainChar).w
+	bne.s	.done
+	move.l	#make_block_tile_pair_2p(ArtTile_ArtNem_TailsDust,0,0,0,1),d6
+	tst.w	d7
+	beq.s	.done
+	move.l	#make_block_tile_pair_2p(ArtTile_ArtNem_TitleCard+$5A,0,0,0,1),d6
+.done:
+	rts
+
+; Same as above, for the left part, whose fill is in d5.
+TitleCard_FillForHalf_Left:
+	tst.w	(Two_player_mode).w
+	beq.s	.done
+	cmpi.b	#3,(Player_MainChar).w
+	bne.s	.done
+	move.l	#make_block_tile_pair_2p(ArtTile_ArtNem_TailsDust,0,0,0,1),d5
+	tst.w	d7
+	beq.s	.done
+	move.l	#make_block_tile_pair_2p(ArtTile_ArtNem_TitleCard+$5A,0,0,0,1),d5
+.done:
+	rts
 ; ===========================================================================
 
 ; ---------------------------------------------------------------------------
@@ -27502,7 +27577,7 @@ LoadTitleCardSS:
 	movem.l	d0/a0,-(sp)
 	bsr.s	LoadTitleCard0
 	movem.l	(sp)+,d0/a0
-	bra.s	loc_157EC
+	bra.w	loc_157EC
 
 ; ||||||||||||||| S U B R O U T I N E |||||||||||||||||||||||||||||||||||||||
 
@@ -27519,6 +27594,16 @@ LoadTitleCard0:
 loc_312364:
 	move.l	#$44444444,(VDP_data_port).l
 	dbf	d0,loc_312364
+	; 2P name-table indices are halved, so a cell is a pair of tiles.
+	; $5A/$5B stay Knuckles' fill. Player 2's regular fill is the pair at $48A,
+	; which is unused until the dust art loads after the title card.
+	; The H-Int swaps that half to Pal_BGND.
+	tst.w	(Two_player_mode).w
+	beq.s	LoadTitleCard_Art2
+	move.l	#vdpComm(tiles_to_bytes(ArtTile_ArtNem_TailsDust),VRAM,WRITE),(VDP_control_port).l
+	moveq	#$F,d0
+-	move.l	#$33333333,(VDP_data_port).l
+	dbf	d0,-
 
 LoadTitleCard_Art2:
 	lea	(Level_Layout).w,a4
@@ -32969,7 +33054,12 @@ loc_19564:
 	addi.w	#$10,d3
 	andi.w	#$FFF,d1
 	lsl.l	#5,d1
-	addi.l	#ArtUnc_Signpost,d1
+	cmpi.b	#3,(Player_MainChar).w
+	bne.s	+
+	addi.l	#ArtUnc_SignpostKnuckles,d1
+	bra.s	++
++	addi.l	#ArtUnc_Signpost,d1
++
 	move.w	d4,d2
 	add.w	d3,d4
 	add.w	d3,d4
@@ -81192,6 +81282,9 @@ Debug_ExitDebugMode:
 	cmpi.l	#Obj_Knuckles,id(a1)
 	bne.s	+
 	move.l	#Mapunc_Knuckles,mappings(a1)
+	tst.w	(Two_player_mode).w
+	beq.s	+
+	move.l	#Mapunc_Knuckles2P,mappings(a1)
 +
 	cmpi.l	#Obj_Tails,id(a1)
 	bne.s	+
@@ -84637,6 +84730,15 @@ DualPCM_sz:
 ; Save menu. Kept below 2 MB so the SRAM window at $200000 stays free.
 	even
 	include	"SaveMenu/SaveMenu.asm"
+	even
+; Knuckles frames repacked into 2- or 4-tile-high pieces for 2P interlace mode.
+Mapunc_Knuckles2P:	BINCLUDE	"knuckles/2P Mappings.bin"
+	even
+MapRUnc_Knuckles2P:	BINCLUDE	"knuckles/2P DPLC.bin"	; per frame: first tile, tile count
+	even
+ArtUnc_Knuckles2P:	BINCLUDE	"knuckles/2P Art.bin"
+	even
+ArtUnc_SignpostKnuckles:	BINCLUDE	"knuckles/2P Signpost.bin"
 	even
 	include	"ErrorDebugger/ErrorHandler.asm"
 ; build.bat writes the ConvSym symbol data here, inside the padding below.
