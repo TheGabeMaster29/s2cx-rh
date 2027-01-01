@@ -1094,16 +1094,18 @@ H_Int:
 	dma68kToVDP Sprite_Table_2,VRAM_Sprite_Attribute_Table,VRAM_Sprite_Attribute_Table_Size,VRAM
 	; Knuckles vs Tails: player 2's half of the title card uses the regular palette line
 	btst	#GameModeFlag_TitleCard,(Game_Mode).w
-	beq.s	.noTitleCardPal
+	; asw drops a forward .local label when a '-' label sits between the
+	; branch and the definition. asl keeps that reference.
+	beq.s	HInt_NoTitleCardPal
 	cmpi.b	#3,(Player_MainChar).w
-	bne.s	.noTitleCardPal
+	bne.s	HInt_NoTitleCardPal
 	move.w	#$8F02,(VDP_control_port).l
 	move.l	#vdpComm(0,CRAM,WRITE),(VDP_control_port).l
 	lea	(Pal_BGND).l,a5
 	move.w	#palette_line_size/4-1,d0
 -	move.l	(a5)+,(VDP_data_port).l
 	dbf	d0,-
-.noTitleCardPal:
+HInt_NoTitleCardPal:
 
 -	move.w	(VDP_control_port).l,d0
 	andi.w	#4,d0
