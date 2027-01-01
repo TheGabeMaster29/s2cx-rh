@@ -248,6 +248,10 @@ SaveMenu_RAM_End:
 	dephase
 
 SaveMenu_LevelCount = 20
+; asw treats a forward equate used as a displacement as the current address.
+; That address does not fit in a 68000 displacement, so this has to be defined
+; before lea SaveMenu_LevelSize(a0),a0. asl accepts the forward reference.
+SaveMenu_LevelSize = 10
 SaveMenu_Confirm = button_A_mask|button_C_mask|button_start_mask
 
 SaveMenu:
@@ -1426,7 +1430,6 @@ SaveMenu_TextBlank:	saveText "     "
 SaveMenu_TextClear:	saveText "CLEAR"
 	even
 
-SaveMenu_LevelSize = 10
 saveLevel macro level,icon,str
 	dc.w level
 	dc.b icon,0

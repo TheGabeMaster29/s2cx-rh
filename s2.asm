@@ -84648,6 +84648,9 @@ ErrorHandler_End:
 ; --------------------------------------------------------------------
 	if padToPowerOfTwo && (*)&(*-1)
 		cnop	-1,2<<lastbit(*-1)
+		; asw pads a lone dc.b at an odd address out to an even size.
+		; asl leaves that byte alone, so turn padding off for the last byte.
+		padding off
 		dc.b	0
 	else
 		even
